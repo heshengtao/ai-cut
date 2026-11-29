@@ -452,10 +452,15 @@ const isTextModel = computed(() => isModel.value && outputPortType.value === "te
 /** 思考过程只有文本生成节点有；ASR 之类的「文本输出」不显示思考 tab。 */
 const supportsReasoning = computed(() => node.value?.type === "model.text");
 
+/** 扩散中间态：生成过程中实时刷新的预览图（已转成可渲染 URL）。 */
+const livePreviewSrc = computed(() => live.value?.previewUrl ?? null);
+
 /** 附件卡正文的类型；`null` = 还没有任何产物，不渲染附件卡。 */
 const outputKind = computed<AssetKind | "text" | null>(() => {
   if (!isModel.value) return null;
   if (textOutput.value || reasoningOutput.value) return "text";
+  // 图像生成：先把中间态放进附件卡，跑完再换成最终产物。
+  if (livePreviewSrc.value && status.value === "running") return "image";
   if (activeOutput.value) return activeOutput.value.kind;
   if (status.value === "running" && outputPortType.value) {
     return outputPortType.value === "text" ? "text" : (outputPortType.value as AssetKind);
@@ -1395,11 +1400,11 @@ const outputDeck = computed(() =>
     .slice(0, 3),
 );
 
-/** 输出附件里的多图牌堆纸片（和输入图片卡同一套位移 / 旋转）。 */
+/** 输出附件里的多图牌堆纸片：位移 / 旋转和图片显示节点保持同一套（`deckStyle`）。 */
 function outputDeckStyle(sheet: MediaAsset, index: number): Record<string, string> {
   return {
     backgroundImage: `url("${assetThumbnailUrl(sheet) ?? ""}")`,
-    transform: `translate(${12 + index * 8}px, ${7 + index * 5}px) rotate(${1.4 + index * 1.4}deg)`,
+    transform: `translate(${14 + index * 9}px, ${8 + index * 6}px) rotate(${1.6 + index * 1.5}deg)`,
     zIndex: String(-1 - index),
   };
 }
@@ -2097,6 +2102,17 @@ function cycleOutput(): void {
               </div>
               <span v-if="status === 'running'" class="node-output-caret" aria-hidden="true" />
             </div>
+          </template>
+          <template v-else-if="livePreviewSrc && outputKind === 'image'">
+            <!-- 扩散中间态：直接铺满附件卡，跑完由最终产物接管 -->
+            <img
+              class="node-output-image"
+              :src="livePreviewSrc"
+              alt=""
+              :title="live?.message ?? ''"
+              :data-stack="outputAssets.length > 1 ? 'true' : 'false'"
+              data-live="true"
+            />
           </template>
           <template v-else-if="activeOutput && outputKind === 'image'">
             <img
@@ -3763,7 +3779,25 @@ function cycleOutput(): void {
 .node-output-image[data-stack="true"] {
   cursor: pointer;
 }
-/* 多图输出：背后叠几张纸片（和图片显示节点的牌堆一致）。 */
+/* 图片附件：整张图铺满附件卡——去掉 8px 内边距和边框，圆角交给图片自己，
+   中间态预览与最终产物用同一套规则。牌堆纸片和图片显示节点一致：允许伸出卡外，
+   不裁、不留内边距——所以这里不能再 overflow: hidden。 */
+.node-output-dock[data-kind="image"] {
+  padding: 0;
+  border: 0;
+  overflow: visible;
+}
+.node-output-dock[data-kind="image"] .node-output {
+  max-height: none;
+  border-radius: 16px;
+}
+.node-output-dock[data-kind="image"] .node-output-body {
+  overflow: hidden;
+}
+.node-output-dock[data-kind="image"] .node-output-image {
+  border-radius: 16px;
+}
+/* 多图输出：背后叠几张纸片，和图片显示节点（`.art-deck-sheet`）完全同一套参数。 */
 .node-output-deck {
   position: absolute;
   inset: 0;
@@ -3774,12 +3808,12 @@ function cycleOutput(): void {
 .node-output-deck-sheet {
   position: absolute;
   inset: 0;
-  border-radius: 12px;
-  border: 1px solid rgb(var(--md-outline-variant) / 0.4);
+  border-radius: 16px;
+  border: 1px solid rgb(var(--md-outline-variant) / 0.5);
   background-size: cover;
   background-position: center;
-  box-shadow: 0 10px 22px rgb(0 0 0 / 0.22);
-  opacity: 0.92;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 0.28);
+  opacity: 0.88;
 }
 /* 循环切换胶囊：贴在图片卡右下角。 */
 .node-output-cycle {

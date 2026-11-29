@@ -116,6 +116,8 @@ export interface CloudGenProgress {
   /** 0..1。 */
   progress: number;
   elapsed: number;
+  /** 支持中间态的接口（OpenAI gpt-image）给的 PNG data URL。 */
+  preview?: string | null;
 }
 
 /** 设置页「测试」的产物：一张 512 的样张。 */

@@ -13,6 +13,8 @@ export interface LiveRun {
   progress: number | null;
   /** 当前步骤 / 状态说明，例如 `12 / 20` 或云端排队信息。 */
   message: string | null;
+  /** 图像生成过程中的中间态预览（已转成可渲染 URL）；没有就是 null。 */
+  previewUrl: string | null;
   text: string;
   reasoning: string;
 }
@@ -24,6 +26,7 @@ export function beginLiveRun(nodeId: string): LiveRun {
     startedAt: Date.now(),
     progress: null,
     message: null,
+    previewUrl: null,
     text: "",
     reasoning: "",
   };

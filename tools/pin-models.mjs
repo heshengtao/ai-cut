@@ -2,7 +2,7 @@
 /**
  * 把模型下载源的 revision **钉到 commit**，不再跟随 `master` / `main` 浮动分支。
  *
- * 为什么：清单里的 `sha256` 是硬门禁（见 `src-tauri/src/models.rs` 头注释），而
+ * 为什么：清单里的 `sha256` 是硬门禁（见 `crates/daemon/src/models.rs` 头注释），而
  * `resolve/master/<file>` 的内容随上游每次 push 变化。上游换一版权重，用户的下载会在
  * 100% 处报「sha256 校验失败」，而且换源也救不了——两个源都会变。所以 revision 必须是
  * **不可变的 commit sha**。
@@ -27,8 +27,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HF_MIRROR = (process.env.HF_MIRROR ?? "https://hf-mirror.com").replace(/\/+$/, "");
 
 const TARGETS = [
-  "src-tauri/src/models.rs",
-  "src-tauri/src/sdcpp.rs",
+  "crates/daemon/src/models.rs",
+  "crates/daemon/src/sdcpp.rs",
   "docs/voice-models.md",
 ];
 

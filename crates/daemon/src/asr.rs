@@ -975,7 +975,11 @@ fn create_recognizer(
         | ModelFamily::Flux1Schnell
         | ModelFamily::Flux1Kontext
         | ModelFamily::QwenImage
-        | ModelFamily::QwenImageEdit => return Err("图像生成模型不能用于语音识别".into()),
+        | ModelFamily::QwenImageEdit
+        | ModelFamily::Flux2Klein
+        | ModelFamily::Flux3Klein
+        | ModelFamily::QwenImage21
+        | ModelFamily::MossImage => return Err("图像生成模型不能用于语音识别".into()),
     }
 
     OfflineRecognizer::create(&config).ok_or_else(|| "无法创建语音识别器".into())

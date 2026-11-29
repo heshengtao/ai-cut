@@ -22,6 +22,8 @@ export const useCloudGenStore = defineStore("cloudGen", () => {
   const imageResult = ref<CloudImageResult | null>(null);
   const videoResult = ref<CloudVideoResult | null>(null);
   const error = ref<string | null>(null);
+  /** 云端中间态（OpenAI partial image 的 data URL）。 */
+  const previewUrl = ref<string | null>(null);
 
   const progressPct = computed<number | null>(() => {
     const current = progress.value;
@@ -39,6 +41,10 @@ export const useCloudGenStore = defineStore("cloudGen", () => {
   function watch(): void {
     if (stopProgress || subscribing) return;
     subscribing = onCloudGenProgress((payload) => {
+      if (payload.preview) previewUrl.value = payload.preview;
+      if (payload.state === "done" || payload.state === "error" || payload.state === "cancelled") {
+        previewUrl.value = null;
+      }
       progress.value = payload;
       if (payload.state === "error" && payload.message) error.value = payload.message;
     })
@@ -71,6 +77,7 @@ export const useCloudGenStore = defineStore("cloudGen", () => {
     running.value = true;
     error.value = null;
     imageResult.value = null;
+    previewUrl.value = null;
     progress.value = { state: "preparing", message: null, progress: 0, elapsed: 0 };
     try {
       const created = await cloudGenImage(request);
@@ -82,6 +89,7 @@ export const useCloudGenStore = defineStore("cloudGen", () => {
       return null;
     } finally {
       running.value = false;
+      previewUrl.value = null;
     }
   }
 
@@ -123,6 +131,7 @@ export const useCloudGenStore = defineStore("cloudGen", () => {
     imageResult,
     videoResult,
     error,
+    previewUrl,
     watch,
     unwatch,
     refreshBusy,

@@ -690,6 +690,14 @@ function liveProgressMessage(node: BoardNode): string | null {
   }
 }
 
+/** 本地图像模型的扩散中间态预览（云端任务并发、事件分不清归属，先不接）。 */
+function livePreviewUrl(node: BoardNode): string | null {
+  if (node.type !== "model.image") return null;
+  const model = splitModel(paramsOf(node).model);
+  if (!model || model.kind !== "local") return null;
+  return useImageGenStore().previewUrl;
+}
+
 /** 当前节点的 0..100 进度（本地 sd.cpp / 云端轮询 / TTS / ASR 各有一套）。 */
 function liveProgressPct(node: BoardNode): number | null {
   const model = splitModel(paramsOf(node).model);
@@ -1522,6 +1530,8 @@ async function runOne(nodeId: string, scope: RunScope = globalRunScope()): Promi
         if (!live) return;
         const pct = liveProgressPct(node);
         if (pct !== null && pct !== undefined) live.progress = Math.min(1, Math.max(0, pct / 100));
+        const preview = livePreviewUrl(node);
+        if (live.previewUrl !== preview) live.previewUrl = preview;
         live.message = liveProgressMessage(node);
       }, 180);
   scope.setRuntime(nodeId, {

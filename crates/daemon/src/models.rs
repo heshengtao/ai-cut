@@ -117,6 +117,18 @@ pub enum ModelFamily {
     /// Qwen-Image-Edit 2509（参考图指令改图，需要 Qwen2.5-VL 视觉投影层）。
     #[serde(rename = "qwen_image_edit")]
     QwenImageEdit,
+    /// FLUX.2 klein（4B / 9B 同规格：4 步、CFG 1，Qwen3 文本编码器 + FLUX.2 VAE）。
+    #[serde(rename = "flux2_klein")]
+    Flux2Klein,
+    /// FLUX.3 Image Klein（16 步、CFG 1，Qwen3-VL 4B 文本编码器 + FLUX.2 VAE）。
+    #[serde(rename = "flux3_klein")]
+    Flux3Klein,
+    /// Qwen-Image 2.1（Qwen3-VL 8B + 新版 Qwen-Image VAE，指令改图要视觉投影层）。
+    #[serde(rename = "qwen_image_21")]
+    QwenImage21,
+    /// MOSS-Image SFT（5B DiT + Qwen3.5 9B，另需外置 tokenizer.json）。
+    #[serde(rename = "moss_image")]
+    MossImage,
     /// MeanVC2：18M 零样本变声（16 kHz，六张 ONNX 图）。
     #[serde(rename = "meanvc2")]
     MeanVc2,
@@ -1888,6 +1900,136 @@ pub static CATALOG: &[ModelEntry] = &[
             },
         ],
     },
+    // FLUX.2 klein 4B：4B DiT + Qwen3-4B 文本编码器 + FLUX.2 VAE，4 步、CFG 1。
+    // Apache-2.0，整包约 5.3 GB，是「新一代指令改图」里最轻的一档。
+    ModelEntry {
+        id: "flux2-klein-4b",
+        name: "FLUX.2 klein 4B（4 步 · 轻量改图）",
+        feature: "image-gen",
+        tag: "visual",
+        license: "Apache-2.0",
+        family: ModelFamily::Flux2Klein,
+        recommended: false,
+        bundled: false,
+        files: &[
+            ModelFile {
+                filename: "flux-2-klein-4b-Q4_0.gguf",
+                approx_bytes: 2460378560,
+                sha256: "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/leejet/FLUX.2-klein-4B-GGUF/resolve/742b92dcbd371e1acd9b5b90b7423f6c92d909d0/flux-2-klein-4b-Q4_0.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q4_0.gguf",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "flux2-vae.safetensors",
+                approx_bytes: 336211292,
+                sha256: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Comfy-Org/flux2-klein-4B/resolve/305618a79d0d7b2b167266c8a4082ee99e948ca2/split_files/vae/flux2-vae.safetensors",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "Qwen3-4B-Q4_K_M.gguf",
+                approx_bytes: 2497281312,
+                sha256: "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/unsloth/Qwen3-4B-GGUF/resolve/e203c6a745e2376a680765554c1ae470a01c0af4/Qwen3-4B-Q4_K_M.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf",
+                    ),
+                ],
+            },
+        ],
+    },
+    // FLUX.3 Image Klein：FLUX.3 DiT + Qwen3-VL 4B 文本编码器 + FLUX.2 VAE，16 步、CFG 1。
+    // 整包约 6.3 GB，是 sd.cpp 目前支持的最新图像家族；社区许可，商用需另行授权。
+    ModelEntry {
+        id: "flux3-klein",
+        name: "FLUX.3 Image Klein（16 步 · 最新一代）",
+        feature: "image-gen",
+        tag: "visual",
+        license: "FLUX.3 Community License",
+        family: ModelFamily::Flux3Klein,
+        recommended: false,
+        bundled: false,
+        files: &[
+            ModelFile {
+                filename: "flux3-image-klein-Q4_K.gguf",
+                approx_bytes: 3514023104,
+                sha256: "19ddbfbed61da4bb16ebf169aaf48e9e5db43aba557be1ee537e9f00f586092e",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/leejet/flux-3-image-klein-GGUF/resolve/12d57b1497a8a5a83bfd59aa925b4320bf6867d0/flux3-image-klein-Q4_K.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/leejet/flux-3-image-klein-GGUF/resolve/57dfa91df2284f4985a4107c399d05d12e0f9b63/flux3-image-klein-Q4_K.gguf",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "flux2-vae.safetensors",
+                approx_bytes: 336211292,
+                sha256: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Comfy-Org/flux2-klein-4B/resolve/305618a79d0d7b2b167266c8a4082ee99e948ca2/split_files/vae/flux2-vae.safetensors",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                approx_bytes: 2497281664,
+                sha256: "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/625828cbd3489786522366e19e22b6f12278e41a/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                    ),
+                ],
+            },
+        ],
+    },
     // Z-Image Turbo：6B DiT + Qwen3-4B 文本编码器，官方说 4 GB 显存可跑，8 步出图。
     // 整包约 6.7 GB，是「新一代 SOTA + 小机器」的折中点，也是图像页的默认档。
     ModelEntry {
@@ -1979,6 +2121,235 @@ pub static CATALOG: &[ModelEntry] = &[
                         "hf",
                         "intl",
                         "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/462165984030d82259a11f4367a4eed129e94a7b/sd_xl_base_1.0.safetensors",
+                    ),
+                ],
+            },
+        ],
+    },
+    // MOSS-Image SFT：5B DiT + Qwen3.5 9B 文本编码器 + FLUX.2 VAE，另需外置 tokenizer.json。
+    // 整包约 9.4 GB，1024p 训练；指令改图要额外 LoRA，这里只开文生图。
+    ModelEntry {
+        id: "moss-image-sft",
+        name: "MOSS-Image SFT（5B · 1024p）",
+        feature: "image-gen",
+        tag: "visual",
+        license: "Apache-2.0",
+        family: ModelFamily::MossImage,
+        recommended: false,
+        bundled: false,
+        files: &[
+            ModelFile {
+                filename: "MOSS-Image-SFT-Q4_K.gguf",
+                approx_bytes: 3327400800,
+                sha256: "902dbb0364d8b313cd91792b3cfe7c87b987386f0c5414986f3f1027b82b2225",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/leejet/MOSS-Image-SFT-GGUF/resolve/e6aae398dafd89e244f966fad565ec1e8f8c0d54/MOSS-Image-SFT-Q4_K.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/leejet/MOSS-Image-SFT-GGUF/resolve/2df0cb525ccf55467c6f8a9ee52fa8310db23b34/MOSS-Image-SFT-Q4_K.gguf",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "flux2-vae.safetensors",
+                approx_bytes: 336211292,
+                sha256: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Comfy-Org/flux2-klein-4B/resolve/305618a79d0d7b2b167266c8a4082ee99e948ca2/split_files/vae/flux2-vae.safetensors",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "Qwen3.5-9B-Q4_K_M.gguf",
+                approx_bytes: 5680522464,
+                sha256: "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/unsloth/Qwen3.5-9B-GGUF/resolve/ae90f0d1c1be2b9250b0ef68265615f6fe3c777b/Qwen3.5-9B-Q4_K_M.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "tokenizer_qwen3.5.json",
+                approx_bytes: 19989325,
+                sha256: "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/OpenMOSS/MOSS-Image-Base/resolve/33bba8f79c15bc6b866b42b0e790520f3dd29e0e/tokenizer/tokenizer.json",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base/resolve/85975793d8b3d432f1b6e27f352abaa4c2a4c0d3/tokenizer/tokenizer.json",
+                    ),
+                ],
+            },
+        ],
+    },
+    // FLUX.2 klein 9B：和 4B 同一套规格（4 步、CFG 1），换 Qwen3-8B 文本编码器。
+    // 整包约 11 GB；权重是非商用许可，画质比 4B 高一档。
+    ModelEntry {
+        id: "flux2-klein-9b",
+        name: "FLUX.2 klein 9B（4 步 · 非商用）",
+        feature: "image-gen",
+        tag: "visual",
+        license: "FLUX.2 [klein] Non-Commercial License",
+        family: ModelFamily::Flux2Klein,
+        recommended: false,
+        bundled: false,
+        files: &[
+            ModelFile {
+                filename: "flux-2-klein-9b-Q4_0.gguf",
+                approx_bytes: 5616208032,
+                sha256: "a7e77afa96871d16679ff7b949bd25f20c8179f219c4b662cac91e81ed99b944",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/leejet/FLUX.2-klein-9B-GGUF/resolve/513271104507b53a2c0bfb55dffe1952d87ccd5f/flux-2-klein-9b-Q4_0.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/leejet/FLUX.2-klein-9B-GGUF/resolve/cc588497a95ffc2937ebbd6b9b3916a11ada6e5b/flux-2-klein-9b-Q4_0.gguf",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "flux2-vae.safetensors",
+                approx_bytes: 336211292,
+                sha256: "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Comfy-Org/flux2-klein-4B/resolve/305618a79d0d7b2b167266c8a4082ee99e948ca2/split_files/vae/flux2-vae.safetensors",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "Qwen3-8B-Q4_K_M.gguf",
+                approx_bytes: 5027784512,
+                sha256: "120307ba529eb2439d6c430d94104dabd578497bc7bfe7e322b5d9933b449bd4",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/unsloth/Qwen3-8B-GGUF/resolve/c2f559f08ee5632ae0584b99606fd90a4922a805/Qwen3-8B-Q4_K_M.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/unsloth/Qwen3-8B-GGUF/resolve/a6adef130ffb23ddaf1a62fec9dced968c9bc482/Qwen3-8B-Q4_K_M.gguf",
+                    ),
+                ],
+            },
+        ],
+    },
+    // Qwen-Image 2.1：20B 级 DiT（Q4_K 只有 4.2 GB）+ 新版 Qwen-Image VAE + Qwen3-VL 8B。
+    // 指令改图要额外下 Qwen3-VL 视觉投影层；整包约 11 GB，中文 / 文字渲染仍是开源第一档。
+    ModelEntry {
+        id: "qwen-image-21",
+        name: "Qwen-Image 2.1（指令改图 · 中文 / 透明通道）",
+        feature: "image-gen",
+        tag: "visual",
+        license: "Qwen Research License",
+        family: ModelFamily::QwenImage21,
+        recommended: false,
+        bundled: false,
+        files: &[
+            ModelFile {
+                filename: "qwen_image_2.1-Q4_K.gguf",
+                approx_bytes: 4197494816,
+                sha256: "29f9c83c249ff0292fb2943fceddfa2319b446601866c82a4f8be062abea72c2",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/leejet/Qwen-Image-2.1-GGUF/resolve/1a1d919c30b3eff3e1f85eb18a5d05df52c94679/qwen_image_2.1-Q4_K.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/leejet/Qwen-Image-2.1-GGUF/resolve/0bca76da6edd8a18211e9717454615c1bbaaf6ed/qwen_image_2.1-Q4_K.gguf",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "qwen_image_2.1_vae_bf16.safetensors",
+                approx_bytes: 675509688,
+                sha256: "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Comfy-Org/Qwen-Image-2.1/resolve/5dc8a8352312860d67e07cc9bee310dc7ed3e55c/vae/qwen_image_2.1_vae_bf16.safetensors",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/aacf31a6d48e707f352ecba714cee0680da3479b/vae/qwen_image_2.1_vae_bf16.safetensors",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+                approx_bytes: 5027784800,
+                sha256: "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/cc9aa0e8f15814267f88c1e5fd13321e4440746f/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/f982a07559d4a2f6c8744d840bf6fccab30eea96/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+                    ),
+                ],
+            },
+            ModelFile {
+                filename: "mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+                approx_bytes: 1159029824,
+                sha256: "ca524100ebf825c9a870db1c580d03879e0da0ab2541697e2458e64891cf9d38",
+                sources: &[
+                    official(
+                        "modelscope",
+                        "cn",
+                        "https://modelscope.cn/models/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/cc9aa0e8f15814267f88c1e5fd13321e4440746f/mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+                    ),
+                    official(
+                        "hf",
+                        "intl",
+                        "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/f982a07559d4a2f6c8744d840bf6fccab30eea96/mmproj-Qwen3VL-8B-Instruct-F16.gguf",
                     ),
                 ],
             },
@@ -3957,7 +4328,7 @@ mod tests {
             // 图像规格表在桌面端（`image_gen::ImageSpec`），对应断言在
             // `src-tauri/src/image_gen.rs` 的同名测试里。
         }
-        assert_eq!(count, 7, "图像模型应该有 7 个");
+        assert_eq!(count, 12, "图像模型应该有 12 个");
         // 最轻的一档必须是真正支持 mask 的 inpainting 权重。
         let first = all()
             .iter()

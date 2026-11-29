@@ -32,7 +32,11 @@ export type ModelFamily =
   | "flux1_schnell"
   | "flux1_kontext"
   | "qwen_image"
-  | "qwen_image_edit";
+  | "qwen_image_edit"
+  | "flux2_klein"
+  | "flux3_klein"
+  | "qwen_image_21"
+  | "moss_image";
 export type ModelFeature =
   | "asr"
   | "vad"

@@ -7,6 +7,7 @@ import {
   imageGenStart,
   onImageGenProgress,
 } from "@/core/imageGenApi";
+import { fileUrl } from "@/core/media";
 import type {
   ImageGenProgress,
   ImageGenRequest,
@@ -18,6 +19,8 @@ export const useImageGenStore = defineStore("imageGen", () => {
   const progress = ref<ImageGenProgress | null>(null);
   const result = ref<ImageGenResult | null>(null);
   const error = ref<string | null>(null);
+  /** 扩散中间态：sd.cpp 每 N 步写一张 PNG，这里换成渲染用的 URL。 */
+  const previewUrl = ref<string | null>(null);
 
   const progressPct = computed<number | null>(() => {
     const current = progress.value;
@@ -35,6 +38,12 @@ export const useImageGenStore = defineStore("imageGen", () => {
   function watch(): void {
     if (stopProgress || subscribing) return;
     subscribing = onImageGenProgress((payload) => {
+      // 预览路径只跟着「预览事件」来，普通步进事件没有它：保留上一张，
+      // 否则每来一行 stderr 预览就闪一下。
+      if (payload.preview) previewUrl.value = fileUrl(payload.preview);
+      if (payload.state === "done" || payload.state === "error" || payload.state === "cancelled") {
+        previewUrl.value = null;
+      }
       progress.value = payload;
       if (payload.state === "error" && payload.message) error.value = payload.message;
     })
@@ -65,6 +74,7 @@ export const useImageGenStore = defineStore("imageGen", () => {
     running.value = true;
     error.value = null;
     result.value = null;
+    previewUrl.value = null;
     progress.value = { state: "preparing", message: null, progress: 0, elapsed: 0 };
     try {
       const created = await imageGenStart(request);
@@ -76,6 +86,7 @@ export const useImageGenStore = defineStore("imageGen", () => {
       return null;
     } finally {
       running.value = false;
+      previewUrl.value = null;
     }
   }
 
@@ -95,6 +106,7 @@ export const useImageGenStore = defineStore("imageGen", () => {
     message,
     result,
     error,
+    previewUrl,
     watch,
     unwatch,
     refreshBusy,

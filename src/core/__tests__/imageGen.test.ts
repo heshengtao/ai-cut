@@ -35,14 +35,35 @@ describe("image generation specs", () => {
       "flux1_kontext",
       "qwen_image",
       "qwen_image_edit",
+      "flux2_klein",
+      "flux3_klein",
+      "qwen_image_21",
+      "moss_image",
     ];
     expect(families.filter((family) => imageModelSupports(family, "draw"))).toEqual([
       "sdxl",
       "z_image_turbo",
       "flux1_schnell",
       "qwen_image",
+      "flux2_klein",
+      "flux3_klein",
+      "qwen_image_21",
+      "moss_image",
     ]);
-    expect(families.filter((family) => imageModelSupports(family, "edit"))).toEqual(families);
+    expect(families.filter((family) => imageModelSupports(family, "edit"))).toEqual([
+      "sd15",
+      "sdxl",
+      "z_image_turbo",
+      "flux1_schnell",
+      "flux1_kontext",
+      "qwen_image",
+      "qwen_image_edit",
+      "flux2_klein",
+      "flux3_klein",
+      "qwen_image_21",
+    ]);
+    // MOSS-Image 的指令改图要额外 LoRA，本管线只开文生图。
+    expect(imageModelSpec("moss_image").edit).toBe(false);
     expect(imageModelSupports("nope", "draw")).toBe(true);
   });
 

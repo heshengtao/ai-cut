@@ -411,6 +411,10 @@ const activeMessage = computed(() =>
 const activeError = computed(() =>
   cloudSelected.value ? cloudGen.error : imageGen.error,
 );
+/** 中间态：本地 sd.cpp 给缓存 PNG 的 URL，云端给 data URL。 */
+const activePreview = computed(() =>
+  cloudSelected.value ? cloudGen.previewUrl : imageGen.previewUrl,
+);
 
 async function runPrimary(): Promise<void> {
   switch (primaryKind.value) {
@@ -898,6 +902,17 @@ onUnmounted(() => {
         </div>
         <p class="hint">{{ i18n.t("aiImage.vramHint") }}</p>
       </Md3Expansion>
+    </section>
+
+    <!-- 中间态：扩散模型每 N 步的预览；云端支持 partial image 时也走这里 -->
+    <section v-if="busy && activePreview" class="card">
+      <div class="card-head">
+        <div class="card-heading">
+          <span class="card-title">{{ i18n.t("aiImage.result") }}</span>
+          <span class="card-sub">{{ activeMessage || `${activeProgressPct ?? 0}%` }}</span>
+        </div>
+      </div>
+      <img class="preview" :src="activePreview" alt="" />
     </section>
 
     <!-- 结果 -->

@@ -30,6 +30,8 @@ export interface ImageGenProgress {
   elapsed: number;
   step?: number | null;
   totalSteps?: number | null;
+  /** 扩散中间态预览：缓存目录里的 PNG 绝对路径。 */
+  preview?: string | null;
 }
 
 export interface ImageGenResult {
@@ -137,6 +139,54 @@ const SPECS: Record<string, ImageModelSpec> = {
     draw: false,
     edit: true,
     refEdit: true,
+    singleFile: false,
+  },
+  // FLUX.2 klein（4B / 9B 同规格）：4 步、CFG 1，Qwen3 文本编码器 + FLUX.2 VAE。
+  flux2_klein: {
+    multiple: 16,
+    steps: 4,
+    cfg: 1,
+    flowShift: null,
+    negative: false,
+    draw: true,
+    edit: true,
+    refEdit: true,
+    singleFile: false,
+  },
+  // FLUX.3 Image Klein：16 步、CFG 1，Qwen3-VL 4B + FLUX.2 VAE。
+  flux3_klein: {
+    multiple: 16,
+    steps: 16,
+    cfg: 1,
+    flowShift: null,
+    negative: false,
+    draw: true,
+    edit: true,
+    refEdit: true,
+    singleFile: false,
+  },
+  // Qwen-Image 2.1：新版 VAE，flow schedule 随分辨率自动选（不传 flow-shift）。
+  qwen_image_21: {
+    multiple: 32,
+    steps: 20,
+    cfg: 6,
+    flowShift: null,
+    negative: true,
+    draw: true,
+    edit: true,
+    refEdit: true,
+    singleFile: false,
+  },
+  // MOSS-Image：指令改图要额外 LoRA，本管线只开文生图。
+  moss_image: {
+    multiple: 16,
+    steps: 20,
+    cfg: 3,
+    flowShift: null,
+    negative: true,
+    draw: true,
+    edit: false,
+    refEdit: false,
     singleFile: false,
   },
 };

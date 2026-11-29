@@ -26,7 +26,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const CATALOG = join(ROOT, "src-tauri/src/models.rs");
+const CATALOG = join(ROOT, "crates/daemon/src/models.rs");
 const HF_MIRROR = (process.env.HF_MIRROR ?? "https://hf-mirror.com").replace(/\/+$/, "");
 const STRICT = process.argv.includes("--strict");
 /**

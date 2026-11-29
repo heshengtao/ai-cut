@@ -468,6 +468,8 @@ pub struct CloudGenProgress {
     pub message: Option<String>,
     pub progress: f32,
     pub elapsed: f64,
+    /// 支持「中间态」的接口（OpenAI gpt-image 的 partial image）给出的 PNG data URL。
+    pub preview: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -531,10 +533,32 @@ fn emit(host: &dyn Host, state: &str, message: Option<String>, progress: f32, el
         message,
         progress: progress.clamp(0.0, 1.0),
         elapsed,
+        preview: None,
     };
     match serde_json::to_value(payload) {
         Ok(value) => host.emit(EVENT_CLOUD_GEN, value),
         Err(error) => eprintln!("[cloud-gen] 进度事件序列化失败：{error}"),
+    }
+}
+
+/// 带中间态预览的进度事件（预览是 data URL，云端不落临时文件）。
+fn emit_preview(
+    host: &dyn Host,
+    message: String,
+    progress: f32,
+    elapsed: f64,
+    preview: String,
+) {
+    let payload = CloudGenProgress {
+        state: "running".into(),
+        message: Some(message),
+        progress: progress.clamp(0.0, 1.0),
+        elapsed,
+        preview: Some(preview),
+    };
+    match serde_json::to_value(payload) {
+        Ok(value) => host.emit(EVENT_CLOUD_GEN, value),
+        Err(error) => eprintln!("[cloud-gen] 预览事件序列化失败：{error}"),
     }
 }
 
@@ -1628,15 +1652,19 @@ impl<'a> Call<'a> {
             }
             if !gpt_image {
                 form = form.text("response_format", "b64_json");
+            } else {
+                // gpt-image 支持流式中间态：partial_images 最多 3 张。
+                form = form.text("stream", "true").text("partial_images", "2");
             }
-            let value = send_json(
-                self.client
-                    .post(format!("{}/images/edits", self.base))
-                    .bearer_auth(&self.key)
-                    .multipart(form),
-                "OpenAI 图像编辑",
-            )
-            .await?;
+            let request = self
+                .client
+                .post(format!("{}/images/edits", self.base))
+                .bearer_auth(&self.key)
+                .multipart(form);
+            if gpt_image {
+                return self.openai_stream(request, "OpenAI 图像编辑").await;
+            }
+            let value = send_json(request, "OpenAI 图像编辑").await?;
             return self.image_from_json(&value, "OpenAI 图像编辑").await;
         }
         let mut body = json!({
@@ -1647,18 +1675,112 @@ impl<'a> Call<'a> {
         });
         if gpt_image {
             body["output_format"] = json!("png");
+            body["stream"] = json!(true);
+            body["partial_images"] = json!(2);
         } else {
             body["response_format"] = json!("b64_json");
         }
-        let value = send_json(
-            self.client
-                .post(format!("{}/images/generations", self.base))
-                .bearer_auth(&self.key)
-                .json(&body),
-            "OpenAI 图像生成",
-        )
-        .await?;
+        let request = self
+            .client
+            .post(format!("{}/images/generations", self.base))
+            .bearer_auth(&self.key)
+            .json(&body);
+        if gpt_image {
+            return self.openai_stream(request, "OpenAI 图像生成").await;
+        }
+        let value = send_json(request, "OpenAI 图像生成").await?;
         self.image_from_json(&value, "OpenAI 图像生成").await
+    }
+
+    /// OpenAI `gpt-image` 的流式响应：`partial_image` 事件里是 base64 PNG，
+    /// `completed` 事件里是最终图。代理忽略 `stream` 时按普通 JSON 解析兜底。
+    async fn openai_stream(
+        &self,
+        request: reqwest::RequestBuilder,
+        label: &str,
+    ) -> Result<Vec<u8>, String> {
+        use futures_util::StreamExt;
+        let response = request
+            .timeout(IMAGE_TIMEOUT)
+            .send()
+            .await
+            .map_err(|error| format!("{label}请求失败：{error}"))?;
+        let status = response.status();
+        if !status.is_success() {
+            let text = response.text().await.unwrap_or_default();
+            return Err(format!(
+                "{label}返回 {status}：{}",
+                truncate(&text, 500)
+            ));
+        }
+        let is_sse = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.contains("text/event-stream"))
+            .unwrap_or(false);
+        if !is_sse {
+            let value: Value = response
+                .json()
+                .await
+                .map_err(|error| format!("{label}响应不是 JSON：{error}"))?;
+            return self.image_from_json(&value, label).await;
+        }
+        let mut stream = response.bytes_stream();
+        let mut buffer = String::new();
+        let mut final_image: Option<Vec<u8>> = None;
+        let mut final_url: Option<String> = None;
+        while let Some(chunk) = stream.next().await {
+            if cancelled() {
+                return Err("已取消".into());
+            }
+            let chunk = chunk.map_err(|error| format!("{label}读取失败：{error}"))?;
+            buffer.push_str(&String::from_utf8_lossy(&chunk));
+            while let Some(index) = buffer.find('\n') {
+                let line = buffer[..index].trim_end_matches('\r').trim().to_string();
+                buffer.drain(..=index);
+                let Some(data) = line.strip_prefix("data:") else {
+                    continue;
+                };
+                let data = data.trim();
+                if data.is_empty() || data == "[DONE]" {
+                    continue;
+                }
+                let Ok(value) = serde_json::from_str::<Value>(data) else {
+                    continue;
+                };
+                let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
+                if kind == "image_generation.partial_image" {
+                    if let Some(b64) = value.get("b64_json").and_then(Value::as_str) {
+                        emit_preview(
+                            self.host,
+                            "正在生成（中间态）".into(),
+                            0.55,
+                            self.started.elapsed().as_secs_f64(),
+                            format!("data:image/png;base64,{b64}"),
+                        );
+                    }
+                    continue;
+                }
+                if kind == "image_generation.completed" || kind.is_empty() {
+                    if let Some(b64) = value.get("b64_json").and_then(Value::as_str) {
+                        if let Some(bytes) = decode_b64(b64) {
+                            final_image = Some(bytes);
+                        }
+                    }
+                    if let Some(url) = value.get("url").and_then(Value::as_str) {
+                        final_url = Some(url.to_string());
+                    }
+                }
+            }
+        }
+        if let Some(bytes) = final_image {
+            return Ok(bytes);
+        }
+        if let Some(url) = final_url {
+            return download(self.client, &url).await;
+        }
+        Err(format!("{label}没有返回最终图片"))
     }
 
     // -- 官方：Google Gemini / Veo -----------------------------------------

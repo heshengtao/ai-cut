@@ -39,7 +39,7 @@ pub const EVENT_IMAGE_GEN: &str = "image-gen-progress";
 /// 权重文件在模型目录里怎么找：一个角色 + 若干文件名片段（小写包含匹配）。
 #[derive(Debug, Clone, Copy)]
 pub struct FileRole {
-    /// `model` / `dit` / `vae` / `te` / `te_aux` / `te_vision`。
+    /// `model` / `dit` / `vae` / `te` / `te_aux` / `te_vision` / `tokenizer`。
     pub role: &'static str,
     /// 按顺序尝试的文件名片段。
     pub needles: &'static [&'static str],
@@ -212,6 +212,93 @@ const QWEN_EDIT_FILES: &[FileRole] = &[
     },
 ];
 
+/// FLUX.2 klein：4B / 9B 两个档共用同一套角色，文本编码器分别是 Qwen3-4B / Qwen3-8B。
+const FLUX2_KLEIN_FILES: &[FileRole] = &[
+    FileRole {
+        role: "dit",
+        needles: &["flux-2-klein-4b", "flux-2-klein-9b"],
+        required: true,
+    },
+    FileRole {
+        role: "vae",
+        needles: &["flux2-vae"],
+        required: true,
+    },
+    FileRole {
+        role: "te",
+        needles: &["qwen3-4b", "qwen3-8b"],
+        required: true,
+    },
+];
+
+/// FLUX.3 Image Klein：FLUX.3 DiT + FLUX.2 VAE + Qwen3-VL 4B（`--llm`）。
+const FLUX3_KLEIN_FILES: &[FileRole] = &[
+    FileRole {
+        role: "dit",
+        needles: &["flux3-image-klein"],
+        required: true,
+    },
+    FileRole {
+        role: "vae",
+        needles: &["flux2-vae"],
+        required: true,
+    },
+    FileRole {
+        role: "te",
+        needles: &["qwen3vl-4b"],
+        required: true,
+    },
+];
+
+/// Qwen-Image 2.1：新版 Qwen-Image VAE + Qwen3-VL 8B；指令改图要视觉投影层。
+const QWEN_21_FILES: &[FileRole] = &[
+    FileRole {
+        role: "dit",
+        needles: &["qwen_image_2.1"],
+        required: true,
+    },
+    FileRole {
+        role: "vae",
+        needles: &["qwen_image_2.1_vae"],
+        required: true,
+    },
+    // 视觉投影层先认领，避免 `qwen3vl-8b` 宽匹配把 mmproj 当成主文本编码器。
+    FileRole {
+        role: "te_vision",
+        needles: &["mmproj"],
+        required: true,
+    },
+    FileRole {
+        role: "te",
+        needles: &["qwen3vl-8b"],
+        required: true,
+    },
+];
+
+/// MOSS-Image SFT：5B DiT + FLUX.2 VAE + Qwen3.5 9B，另需外置 Qwen3.5 tokenizer。
+const MOSS_FILES: &[FileRole] = &[
+    FileRole {
+        role: "dit",
+        needles: &["moss-image-sft"],
+        required: true,
+    },
+    FileRole {
+        role: "vae",
+        needles: &["flux2-vae"],
+        required: true,
+    },
+    FileRole {
+        role: "te",
+        needles: &["qwen3.5"],
+        required: true,
+    },
+    FileRole {
+        role: "tokenizer",
+        needles: &["tokenizer_qwen3.5"],
+        required: true,
+    },
+];
+
 impl ImageSpec {
     /// 这个家族能不能用 `sd-cli` 生成 / 编辑图像。
     pub fn for_family(family: models::ModelFamily) -> Option<Self> {
@@ -314,6 +401,65 @@ impl ImageSpec {
                 multiple: 32,
                 roles: QWEN_EDIT_FILES,
             }),
+            models::ModelFamily::Flux2Klein => Some(Self {
+                layout: WeightLayout::Split,
+                encoder: TextEncoder::Llm,
+                vision: false,
+                ref_edit: true,
+                draw: true,
+                steps: 4,
+                cfg: 1.0,
+                flow_shift: None,
+                sampler: Some("euler"),
+                negative: false,
+                multiple: 16,
+                roles: FLUX2_KLEIN_FILES,
+            }),
+            models::ModelFamily::Flux3Klein => Some(Self {
+                layout: WeightLayout::Split,
+                encoder: TextEncoder::Llm,
+                vision: false,
+                ref_edit: true,
+                draw: true,
+                steps: 16,
+                cfg: 1.0,
+                flow_shift: None,
+                sampler: Some("euler"),
+                negative: false,
+                multiple: 16,
+                roles: FLUX3_KLEIN_FILES,
+            }),
+            models::ModelFamily::QwenImage21 => Some(Self {
+                layout: WeightLayout::Split,
+                encoder: TextEncoder::Llm,
+                // 指令改图走 `--llm_vision`（Qwen3-VL mmproj）。
+                vision: true,
+                ref_edit: true,
+                draw: true,
+                steps: 20,
+                // 2.1 的 flow schedule 随分辨率自动选，不再传 `--flow-shift`。
+                cfg: 6.0,
+                flow_shift: None,
+                sampler: Some("euler"),
+                negative: true,
+                multiple: 32,
+                roles: QWEN_21_FILES,
+            }),
+            models::ModelFamily::MossImage => Some(Self {
+                layout: WeightLayout::Split,
+                encoder: TextEncoder::Llm,
+                // 指令改图要额外 LoRA，本管线不接；只开文生图。
+                vision: false,
+                ref_edit: false,
+                draw: true,
+                steps: 20,
+                cfg: 3.0,
+                flow_shift: None,
+                sampler: Some("euler"),
+                negative: true,
+                multiple: 16,
+                roles: MOSS_FILES,
+            }),
             _ => None,
         }
     }
@@ -361,6 +507,7 @@ impl ImageSpec {
             te: take("te"),
             te_aux: take("te_aux"),
             te_vision: take("te_vision"),
+            tokenizer: take("tokenizer"),
         })
     }
 }
@@ -375,8 +522,10 @@ pub struct ModelFiles {
     pub te: Option<PathBuf>,
     /// FLUX 的 CLIP-L。
     pub te_aux: Option<PathBuf>,
-    /// Qwen-Image-Edit 的视觉投影层。
+    /// Qwen-Image-Edit / Qwen-Image 2.1 的视觉投影层。
     pub te_vision: Option<PathBuf>,
+    /// MOSS-Image 的外置 tokenizer.json（`--tokenizer`）。
+    pub tokenizer: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -414,6 +563,8 @@ pub struct ImageGenProgress {
     pub elapsed: f64,
     pub step: Option<u32>,
     pub total_steps: Option<u32>,
+    /// 扩散过程中的中间态预览图（缓存目录里的 PNG 绝对路径）。
+    pub preview: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -462,10 +613,36 @@ fn emit(
         elapsed,
         step,
         total_steps,
+        preview: None,
     };
     match serde_json::to_value(payload) {
         Ok(value) => host.emit(EVENT_IMAGE_GEN, value),
         Err(error) => eprintln!("[image-gen] 进度事件序列化失败：{error}"),
+    }
+}
+
+/// 带中间态预览的进度事件：预览图是缓存目录里的 PNG，前端用 `fileUrl` 渲染。
+fn emit_preview(
+    host: &dyn Host,
+    message: String,
+    progress: f32,
+    elapsed: f64,
+    step: Option<u32>,
+    total_steps: Option<u32>,
+    preview: &Path,
+) {
+    let payload = ImageGenProgress {
+        state: "running".into(),
+        message: Some(message),
+        progress: progress.clamp(0.0, 1.0),
+        elapsed,
+        step,
+        total_steps,
+        preview: Some(preview.to_string_lossy().into_owned()),
+    };
+    match serde_json::to_value(payload) {
+        Ok(value) => host.emit(EVENT_IMAGE_GEN, value),
+        Err(error) => eprintln!("[image-gen] 预览事件序列化失败：{error}"),
     }
 }
 
@@ -620,6 +797,10 @@ fn command_args(
             arg!(args; "--llm_vision", vision.to_string_lossy());
         }
     }
+    // MOSS-Image 的 Qwen3.5 词表和内嵌 Qwen tokenizer 不同，必须外置。
+    if let Some(tokenizer) = &files.tokenizer {
+        arg!(args; "--tokenizer", tokenizer.to_string_lossy());
+    }
     if spec.negative {
         if let Some(negative) = negative.map(str::trim).filter(|text| !text.is_empty()) {
             arg!(args; "-n", negative);
@@ -699,9 +880,106 @@ fn metal_env(device: &str, family: models::ModelFamily) -> Option<(&'static str,
         .then_some(("GGML_METAL_TENSOR_DISABLE", "1"))
 }
 
+/// 中间态预览目录的 RAII 清理：进程退出 / 出错 / 取消都会删掉临时 PNG。
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// 预览密度：整条采样大约 4 张（VAE 解码不便宜，别每步都解一次）。
+fn preview_interval(steps: u32) -> u32 {
+    (steps / 4).max(1)
+}
+
+/// `--preview` 参数：用模型自己的 VAE 解码中间潜空间。
+///
+/// `tae` 需要额外下载 TAESD 权重，`proj` 只做低成本投影（太糊），所以默认 `vae`。
+fn preview_args(steps: u32, pattern: &Path) -> Vec<String> {
+    vec![
+        "--preview".into(),
+        "vae".into(),
+        "--preview-interval".into(),
+        preview_interval(steps).to_string(),
+        "--preview-path".into(),
+        pattern.to_string_lossy().into_owned(),
+    ]
+}
+
+/// 文件名里的序号：`preview-003.png` → 3。
+fn preview_step(path: &Path) -> Option<u32> {
+    let stem = path.file_stem()?.to_str()?;
+    stem.rsplit_once('-')?.1.parse().ok()
+}
+
+/// 目录里序号最大的一张预览。
+fn latest_preview(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("png"))
+        .max_by_key(|path| preview_step(path))
+}
+
+/// 后台盯着预览目录：新 PNG 写完就推一条带 `preview` 的进度事件。
+///
+/// sd.cpp 的预览从「第一个 interval」开始编号（`preview-000` = 第 interval 步），
+/// 所以实际步数按 `(序号 + 1) × interval` 估算。
+fn spawn_preview_watcher(
+    host: Arc<dyn Host>,
+    dir: PathBuf,
+    steps: u32,
+    interval: u32,
+    stop: Arc<AtomicBool>,
+    started: Instant,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut last: Option<PathBuf> = None;
+        // (路径, 上一轮看到的大小)：大小稳定后才发，避免推到半张图。
+        let mut pending: Option<(PathBuf, u64)> = None;
+        while !stop.load(Ordering::Relaxed) {
+            match latest_preview(&dir) {
+                Some(path) if last.as_ref() != Some(&path) => {
+                    let size = std::fs::metadata(&path)
+                        .map(|meta| meta.len())
+                        .unwrap_or(0);
+                    if size == 0 {
+                        pending = None;
+                    } else if let Some((waiting, waiting_size)) = &pending {
+                        if waiting == &path && *waiting_size == size {
+                            let index = preview_step(&path).unwrap_or(0);
+                            let done = ((index + 1) * interval).clamp(1, steps.max(1));
+                            emit_preview(
+                                host.as_ref(),
+                                format!("预览 {done} / {steps}"),
+                                0.05 + 0.9 * (done as f32 / steps.max(1) as f32),
+                                started.elapsed().as_secs_f64(),
+                                Some(done),
+                                Some(steps),
+                                &path,
+                            );
+                            last = Some(path);
+                            pending = None;
+                        } else {
+                            pending = Some((path, size));
+                        }
+                    } else {
+                        pending = Some((path, size));
+                    }
+                }
+                _ => pending = None,
+            }
+            std::thread::sleep(Duration::from_millis(120));
+        }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run(
-    host: &dyn Host,
+    host: &Arc<dyn Host>,
     device: &str,
     cli: &Path,
     family: models::ModelFamily,
@@ -747,6 +1025,26 @@ fn run(
         args.push("--backend".to_string());
         args.push(backend.to_string());
     }
+    // 扩散中间态：sd.cpp 每 N 步把当前潜空间解码成 PNG，前端实时预览。
+    let preview_dir = media::cache_dir(host.as_ref())
+        .map_err(|error| format!("准备预览目录失败：{error}"))?
+        .join(format!(
+            "image-gen-preview-{}-{}",
+            std::process::id(),
+            stamp()
+        ));
+    std::fs::create_dir_all(&preview_dir).map_err(|error| format!("准备预览目录失败：{error}"))?;
+    let _preview_guard = TempDir(preview_dir.clone());
+    let preview_pattern = preview_dir.join("preview-%03d.png");
+    // 图生图 / 局部重绘只跑 strength 比例的步数：预览密度按实际步数算，
+    // 否则 8 步 × 0.6 只跑 5 步，却按 8 步排预览会少给好几张。
+    let preview_steps = if init.is_some() {
+        ((steps as f32 * strength).round() as u32).max(1)
+    } else {
+        steps
+    };
+    args.extend(preview_args(preview_steps, &preview_pattern));
+    let started = Instant::now();
     let mut command = Command::new(cli);
     command
         .args(&args)
@@ -784,7 +1082,17 @@ fn run(
     pump(stderr, tx.clone());
     drop(tx);
 
-    let started = Instant::now();
+    // 预览文件由 samplers 边跑边写：独立线程盯着目录，写完一张推一条事件。
+    let preview_stop = Arc::new(AtomicBool::new(false));
+    let preview_handle = spawn_preview_watcher(
+        Arc::clone(host),
+        preview_dir.clone(),
+        preview_steps,
+        preview_interval(preview_steps),
+        Arc::clone(&preview_stop),
+        started,
+    );
+
     let mut tail: VecDeque<String> = VecDeque::new();
     let mut last_emit = Instant::now() - Duration::from_secs(1);
     let mut current_step = 0u32;
@@ -810,7 +1118,7 @@ fn run(
                 0.0
             };
             emit(
-                host,
+                host.as_ref(),
                 "running",
                 Some(line.clone()),
                 progress,
@@ -827,6 +1135,9 @@ fn run(
         Some(mut child) => child.wait().ok(),
         None => None,
     };
+    // 采样结束：先停预览线程，再让临时目录随 guard 一起清掉。
+    preview_stop.store(true, Ordering::Relaxed);
+    let _ = preview_handle.join();
     if runtime().cancelled.load(Ordering::Relaxed) {
         return Err("已取消".into());
     }
@@ -839,7 +1150,7 @@ fn run(
                 return Err(format!("sd-cli 没有产出图片：{}", tail_text(&tail)));
             }
             emit(
-                host,
+                host.as_ref(),
                 "running",
                 Some("解码完成".into()),
                 0.99,
@@ -1000,7 +1311,7 @@ pub async fn image_gen_start(
     let family = entry.family;
     let result = tokio::task::spawn_blocking(move || {
         run(
-            host_for_task.as_ref(),
+            &host_for_task,
             device,
             &cli_for_task,
             family,
@@ -1118,6 +1429,7 @@ mod tests {
             te: Some(PathBuf::from("te.gguf")),
             te_aux: Some(PathBuf::from("clip_l.safetensors")),
             te_vision: Some(PathBuf::from("mmproj.gguf")),
+            tokenizer: Some(PathBuf::from("tokenizer.json")),
         }
     }
 
@@ -1168,6 +1480,10 @@ mod tests {
             models::ModelFamily::Flux1Kontext,
             models::ModelFamily::QwenImage,
             models::ModelFamily::QwenImageEdit,
+            models::ModelFamily::Flux2Klein,
+            models::ModelFamily::Flux3Klein,
+            models::ModelFamily::QwenImage21,
+            models::ModelFamily::MossImage,
         ] {
             let spec = ImageSpec::for_family(family).expect("图像家族都要有规格");
             assert!(spec.steps > 0);
@@ -1225,6 +1541,25 @@ mod tests {
         let edit = args_for(models::ModelFamily::QwenImageEdit, None, None);
         assert_eq!(value(&edit, "--llm"), Some("te.gguf"));
         assert_eq!(value(&edit, "--llm_vision"), Some("mmproj.gguf"));
+
+        // Qwen-Image 2.1 的 flow schedule 随分辨率自动选，不能传固定的 3.0。
+        let qwen21 = args_for(models::ModelFamily::QwenImage21, None, None);
+        assert_eq!(value(&qwen21, "--llm"), Some("te.gguf"));
+        assert_eq!(value(&qwen21, "--llm_vision"), Some("mmproj.gguf"));
+        assert!(!has(&qwen21, "--flow-shift"));
+        assert_eq!(value(&qwen21, "--cfg-scale"), Some("6.00"));
+
+        // MOSS-Image 必须带外置 Qwen3.5 词表，且不需要视觉投影层。
+        let moss = args_for(models::ModelFamily::MossImage, None, None);
+        assert_eq!(value(&moss, "--tokenizer"), Some("tokenizer.json"));
+        assert!(!has(&moss, "--llm_vision"));
+        assert_eq!(value(&moss, "--cfg-scale"), Some("3.00"));
+
+        // FLUX.3 / FLUX.2 klein：Qwen3-VL / Qwen3 走 `--llm`，改图走 `-r` 而不是 mask。
+        let flux3 = args_for(models::ModelFamily::Flux3Klein, None, None);
+        assert_eq!(value(&flux3, "--llm"), Some("te.gguf"));
+        assert!(!has(&flux3, "--llm_vision"));
+        assert_eq!(value(&flux3, "--steps"), Some("16"));
     }
 
     #[test]
@@ -1269,15 +1604,51 @@ mod tests {
         assert_eq!(value(&masked, "--init-img"), Some("init.png"));
         assert_eq!(value(&masked, "--mask"), Some("mask.png"));
         assert!(has(&masked, "--strength"));
+
+        // 新一代指令改图（FLUX.2 / FLUX.3 / Qwen-Image 2.1）同样只把原图当参考。
+        for family in [
+            models::ModelFamily::Flux2Klein,
+            models::ModelFamily::Flux3Klein,
+            models::ModelFamily::QwenImage21,
+        ] {
+            let plain = args_for(family, Some(Path::new("init.png")), None);
+            assert_eq!(value(&plain, "-r"), Some("init.png"), "{family:?}");
+            assert!(!has(&plain, "--init-img"), "{family:?}");
+        }
     }
 
     #[test]
     fn sd15_inpainting_is_edit_only() {
         let sd = ImageSpec::for_family(models::ModelFamily::Sd15).unwrap();
         assert!(!sd.draw, "SD 1.5 重绘没有文生图能力");
-        assert!(ImageSpec::for_family(models::ModelFamily::Sdxl).unwrap().draw);
-        assert!(!ImageSpec::for_family(models::ModelFamily::Flux1Kontext).unwrap().draw);
-        assert!(!ImageSpec::for_family(models::ModelFamily::QwenImageEdit).unwrap().draw);
+        assert!(
+            ImageSpec::for_family(models::ModelFamily::Sdxl)
+                .unwrap()
+                .draw
+        );
+        assert!(
+            !ImageSpec::for_family(models::ModelFamily::Flux1Kontext)
+                .unwrap()
+                .draw
+        );
+        assert!(
+            !ImageSpec::for_family(models::ModelFamily::QwenImageEdit)
+                .unwrap()
+                .draw
+        );
+        // 新一代图像家族都能文生图 + 指令改图；MOSS 只开文生图（改图要 LoRA）。
+        for family in [
+            models::ModelFamily::Flux2Klein,
+            models::ModelFamily::Flux3Klein,
+            models::ModelFamily::QwenImage21,
+        ] {
+            let spec = ImageSpec::for_family(family).unwrap();
+            assert!(spec.draw, "{family:?}");
+            assert!(spec.ref_edit, "{family:?}");
+        }
+        let moss = ImageSpec::for_family(models::ModelFamily::MossImage).unwrap();
+        assert!(moss.draw);
+        assert!(!moss.ref_edit);
     }
 
     #[test]
@@ -1311,8 +1682,32 @@ mod tests {
     }
 
     #[test]
-    fn parses_step_lines() {
-        assert_eq!(parse_step("step 3/20", 20), Some((3, 20)));
+    fn preview_density_keeps_about_four_frames() {
+        // 不管多少步，整条采样大约 4 张预览；4 步的蒸馏模型每步一张。
+        assert_eq!(preview_interval(4), 1);
+        assert_eq!(preview_interval(8), 2);
+        assert_eq!(preview_interval(20), 5);
+        assert_eq!(preview_interval(25), 6);
+        assert_eq!(preview_interval(60), 15);
+    }
+
+    #[test]
+    fn preview_args_use_vae_and_sequential_names() {
+        let args = preview_args(20, Path::new("dir/preview-%03d.png"));
+        assert_eq!(value(&args, "--preview"), Some("vae"));
+        assert_eq!(value(&args, "--preview-interval"), Some("5"));
+        assert_eq!(value(&args, "--preview-path"), Some("dir/preview-%03d.png"));
+    }
+
+    #[test]
+    fn preview_step_reads_the_sequence_number() {
+        assert_eq!(preview_step(Path::new("preview-003.png")), Some(3));
+        assert_eq!(preview_step(Path::new("preview.png")), None);
+        assert_eq!(preview_step(Path::new("preview-abc.png")), None);
+    }
+
+    #[test]
+    fn parses_step_lines() {        assert_eq!(parse_step("step 3/20", 20), Some((3, 20)));
         assert_eq!(parse_step("[INFO ] 12/20 - 1.2s", 20), Some((12, 20)));
         assert_eq!(parse_step("saved 2/20 images", 20), None);
         assert_eq!(parse_step("step 3/20", 8), None);
@@ -1329,6 +1724,7 @@ mod tests {
             te: Option<&'static str>,
             te_aux: Option<&'static str>,
             te_vision: Option<&'static str>,
+            tokenizer: Option<&'static str>,
         }
         let cases = [
             Case {
@@ -1340,6 +1736,7 @@ mod tests {
                 te: None,
                 te_aux: None,
                 te_vision: None,
+                tokenizer: None,
             },
             Case {
                 family: models::ModelFamily::Sdxl,
@@ -1350,6 +1747,7 @@ mod tests {
                 te: None,
                 te_aux: None,
                 te_vision: None,
+                tokenizer: None,
             },
             Case {
                 family: models::ModelFamily::ZImageTurbo,
@@ -1364,6 +1762,7 @@ mod tests {
                 te: Some("Qwen3-4B-Instruct-2507-Q4_K_M.gguf"),
                 te_aux: None,
                 te_vision: None,
+                tokenizer: None,
             },
             Case {
                 family: models::ModelFamily::Flux1Schnell,
@@ -1379,6 +1778,7 @@ mod tests {
                 te: Some("t5xxl_fp8_e4m3fn.safetensors"),
                 te_aux: Some("clip_l.safetensors"),
                 te_vision: None,
+                tokenizer: None,
             },
             Case {
                 family: models::ModelFamily::QwenImageEdit,
@@ -1394,6 +1794,84 @@ mod tests {
                 te: Some("Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"),
                 te_aux: None,
                 te_vision: Some("mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf"),
+                tokenizer: None,
+            },
+            Case {
+                family: models::ModelFamily::Flux2Klein,
+                names: &[
+                    "flux-2-klein-4b-Q4_0.gguf",
+                    "flux2-vae.safetensors",
+                    "Qwen3-4B-Q4_K_M.gguf",
+                ],
+                model: None,
+                dit: Some("flux-2-klein-4b-Q4_0.gguf"),
+                vae: Some("flux2-vae.safetensors"),
+                te: Some("Qwen3-4B-Q4_K_M.gguf"),
+                te_aux: None,
+                te_vision: None,
+                tokenizer: None,
+            },
+            Case {
+                family: models::ModelFamily::Flux2Klein,
+                names: &[
+                    "flux-2-klein-9b-Q4_0.gguf",
+                    "flux2-vae.safetensors",
+                    "Qwen3-8B-Q4_K_M.gguf",
+                ],
+                model: None,
+                dit: Some("flux-2-klein-9b-Q4_0.gguf"),
+                vae: Some("flux2-vae.safetensors"),
+                te: Some("Qwen3-8B-Q4_K_M.gguf"),
+                te_aux: None,
+                te_vision: None,
+                tokenizer: None,
+            },
+            Case {
+                family: models::ModelFamily::Flux3Klein,
+                names: &[
+                    "flux3-image-klein-Q4_K.gguf",
+                    "flux2-vae.safetensors",
+                    "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+                ],
+                model: None,
+                dit: Some("flux3-image-klein-Q4_K.gguf"),
+                vae: Some("flux2-vae.safetensors"),
+                te: Some("Qwen3VL-4B-Instruct-Q4_K_M.gguf"),
+                te_aux: None,
+                te_vision: None,
+                tokenizer: None,
+            },
+            Case {
+                family: models::ModelFamily::QwenImage21,
+                names: &[
+                    "qwen_image_2.1-Q4_K.gguf",
+                    "qwen_image_2.1_vae_bf16.safetensors",
+                    "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+                    "mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+                ],
+                model: None,
+                dit: Some("qwen_image_2.1-Q4_K.gguf"),
+                vae: Some("qwen_image_2.1_vae_bf16.safetensors"),
+                te: Some("Qwen3VL-8B-Instruct-Q4_K_M.gguf"),
+                te_aux: None,
+                te_vision: Some("mmproj-Qwen3VL-8B-Instruct-F16.gguf"),
+                tokenizer: None,
+            },
+            Case {
+                family: models::ModelFamily::MossImage,
+                names: &[
+                    "MOSS-Image-SFT-Q4_K.gguf",
+                    "flux2-vae.safetensors",
+                    "Qwen3.5-9B-Q4_K_M.gguf",
+                    "tokenizer_qwen3.5.json",
+                ],
+                model: None,
+                dit: Some("MOSS-Image-SFT-Q4_K.gguf"),
+                vae: Some("flux2-vae.safetensors"),
+                te: Some("Qwen3.5-9B-Q4_K_M.gguf"),
+                te_aux: None,
+                te_vision: None,
+                tokenizer: Some("tokenizer_qwen3.5.json"),
             },
         ];
         let name_of = |path: &Option<PathBuf>| {
@@ -1416,6 +1894,7 @@ mod tests {
             assert_eq!(name_of(&files.te).as_deref(), case.te);
             assert_eq!(name_of(&files.te_aux).as_deref(), case.te_aux);
             assert_eq!(name_of(&files.te_vision).as_deref(), case.te_vision);
+            assert_eq!(name_of(&files.tokenizer).as_deref(), case.tokenizer);
             let _ = std::fs::remove_dir_all(&dir);
         }
     }
