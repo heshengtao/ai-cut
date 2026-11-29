@@ -380,7 +380,7 @@ Yes. Editing, export, and the local AI models run on your machine. Network acces
 
 ### Do I need a GPU?
 
-No. The bundled AI models run on CPU; there is no CUDA or driver setup. Larger models take longer on slower machines, but they do not require a GPU. If you have an NVIDIA GPU, you can pick CUDA 12 or CUDA 13 under Settings → AI → Execution backend: either one downloads a fully matched ONNX Runtime + CUDA set from the download manager on demand, with no system CUDA install required (restart to apply).
+No. The bundled AI models run on CPU; there is no CUDA or driver setup. Larger models take longer on slower machines, but they do not require a GPU. If you have an NVIDIA GPU, you can pick CUDA 12 or CUDA 13 under Settings → AI → ONNX Runtime backend: either one downloads a fully matched ONNX Runtime + CUDA set from the download manager on demand, with no system CUDA install required (restart to apply).
 
 ### Which AI models ship with the app?
 

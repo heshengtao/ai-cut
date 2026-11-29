@@ -377,7 +377,7 @@ src/                Vue 3 frontend — identical for desktop and browser
 
 ### GPU가 필요한가요?
 
-아니요. 함께 제공되는 AI 모델은 CPU에서 실행되며 CUDA나 드라이버 설정이 필요 없습니다. 큰 모델은 느린 기기에서 더 오래 걸리지만 GPU가 필요한 것은 아닙니다. NVIDIA GPU가 있다면 설정 → AI → 실행 백엔드에서 CUDA 12 또는 CUDA 13을 고를 수 있고, 어느 쪽이든 완전히 맞춰진 ONNX Runtime + CUDA 세트를 다운로드 관리자가 필요할 때 내려받으므로 시스템에 CUDA를 설치할 필요가 없습니다(재시작 시 적용).
+아니요. 함께 제공되는 AI 모델은 CPU에서 실행되며 CUDA나 드라이버 설정이 필요 없습니다. 큰 모델은 느린 기기에서 더 오래 걸리지만 GPU가 필요한 것은 아닙니다. NVIDIA GPU가 있다면 설정 → AI → ONNX Runtime 엔진 백엔드에서 CUDA 12 또는 CUDA 13을 고를 수 있고, 어느 쪽이든 완전히 맞춰진 ONNX Runtime + CUDA 세트를 다운로드 관리자가 필요할 때 내려받으므로 시스템에 CUDA를 설치할 필요가 없습니다(재시작 시 적용).
 
 ### 어떤 AI 모델이 함께 제공되나요?
 

@@ -380,7 +380,7 @@ Sí. La edición, la exportación y los modelos de IA locales se ejecutan en tu 
 
 ### ¿Necesito una GPU?
 
-No. Los modelos de IA incluidos se ejecutan en CPU; no hay que configurar CUDA ni controladores. Los modelos más grandes tardan más en máquinas lentas, pero no requieren una GPU. Si tienes una GPU NVIDIA, puedes elegir CUDA 12 o CUDA 13 en Configuración → IA → Backend de ejecución: cualquiera de los dos descarga a demanda un conjunto ONNX Runtime + CUDA totalmente emparejado desde el gestor de descargas, sin necesidad de instalar CUDA en el sistema (reinicia para aplicar).
+No. Los modelos de IA incluidos se ejecutan en CPU; no hay que configurar CUDA ni controladores. Los modelos más grandes tardan más en máquinas lentas, pero no requieren una GPU. Si tienes una GPU NVIDIA, puedes elegir CUDA 12 o CUDA 13 en Configuración → IA → Backend del motor ONNX Runtime: cualquiera de los dos descarga a demanda un conjunto ONNX Runtime + CUDA totalmente emparejado desde el gestor de descargas, sin necesidad de instalar CUDA en el sistema (reinicia para aplicar).
 
 ### ¿Qué modelos de IA vienen con la aplicación?
 

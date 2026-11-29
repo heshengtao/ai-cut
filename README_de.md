@@ -380,7 +380,7 @@ Ja. Bearbeitung, Export und die lokalen KI-Modelle laufen auf dem eigenen Rechne
 
 ### Braucht man eine GPU?
 
-Nein. Die gebündelten KI-Modelle laufen auf der CPU; CUDA oder ein Treiber-Setup ist nicht nötig. Größere Modelle brauchen auf langsameren Rechnern länger, setzen aber keine GPU voraus. Mit einer NVIDIA-GPU lässt sich unter Einstellungen → KI → Ausführungs-Backend CUDA 12 oder CUDA 13 wählen: Beide laden bei Bedarf ein vollständig aufeinander abgestimmtes Set aus ONNX Runtime + CUDA über den Download-Manager herunter, ohne System-CUDA-Installation (Neustart zum Anwenden).
+Nein. Die gebündelten KI-Modelle laufen auf der CPU; CUDA oder ein Treiber-Setup ist nicht nötig. Größere Modelle brauchen auf langsameren Rechnern länger, setzen aber keine GPU voraus. Mit einer NVIDIA-GPU lässt sich unter Einstellungen → KI → ONNX-Runtime-Backend CUDA 12 oder CUDA 13 wählen: Beide laden bei Bedarf ein vollständig aufeinander abgestimmtes Set aus ONNX Runtime + CUDA über den Download-Manager herunter, ohne System-CUDA-Installation (Neustart zum Anwenden).
 
 ### Welche KI-Modelle sind in der App enthalten?
 
