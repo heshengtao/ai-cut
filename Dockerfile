@@ -43,7 +43,7 @@ ARG ORT_VERSION
 ARG TARGETARCH
 # `perl`：ring 的构建脚本在部分目标上会用到；只在构建阶段装，不进最终镜像。
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential perl curl ca-certificates \
+        build-essential perl curl ca-certificates unzip \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY crates/daemon ./crates/daemon
@@ -70,15 +70,19 @@ COPY skills ./skills
 # （本机 Docker Hub 不可达时只能用它）根本不会设置它——静默回落到 x64，镜像里就躺着一份
 # 架构不对的 .so，运行期只报 "dlopen failed"，很难看出是架构问题。这里以构建阶段的真实
 # 架构为准，`TARGETARCH` 只在显式传入时覆盖。
+# 官方 GitHub Release 已不再发布 1.30 的 Linux tar.gz；改用 NuGet 上的同一份原生库
+# （`runtime_ort.rs` 的 CUDA 运行时也走 NuGet）。nupkg 里就是归档目录结构。
 RUN set -eux; \
     case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
         arm64|aarch64) ORT_ARCH=aarch64; WANT_EM=183 ;; \
         *)             ORT_ARCH=x64;     WANT_EM=62  ;; \
     esac; \
-    curl -fsSL --retry 3 \
-        "https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-${ORT_ARCH}-${ORT_VERSION}.tgz" \
-      | tar xz -C /opt; \
-    mv "/opt/onnxruntime-linux-${ORT_ARCH}-${ORT_VERSION}" /opt/ort-bundle; \
+    curl -fsSL --retry 3 -o /tmp/ort.nupkg \
+        "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg"; \
+    mkdir -p /opt/ort-bundle/lib; \
+    unzip -q -o /tmp/ort.nupkg -d /tmp/ort; \
+    cp "/tmp/ort/runtimes/linux-${ORT_ARCH}/native/libonnxruntime.so" "/opt/ort-bundle/lib/libonnxruntime.so.${ORT_VERSION}"; \
+    cp "/tmp/ort/runtimes/linux-${ORT_ARCH}/native/libonnxruntime_providers_shared.so" /opt/ort-bundle/lib/ || true; \
     test -f "/opt/ort-bundle/lib/libonnxruntime.so.${ORT_VERSION}"; \
     GOT_EM=$(od -An -tu2 -j18 -N2 "/opt/ort-bundle/lib/libonnxruntime.so.${ORT_VERSION}" | tr -d ' \n'); \
     echo "ORT arch check: e_machine=$GOT_EM (want $WANT_EM, TARGETARCH=${TARGETARCH:-unset})"; \

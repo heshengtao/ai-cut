@@ -22,7 +22,6 @@ const ORT = "1.30.0";
 const DIRECTML_ORT = "1.24.4";
 const DIRECTML = "1.15.4";
 const NUGET = "https://api.nuget.org/v3-flatcontainer";
-const GH = `https://github.com/microsoft/onnxruntime/releases/download/v${ORT}`;
 
 /** 当前平台要准备什么：目标文件名 → 来源。 */
 function plan() {
@@ -48,9 +47,11 @@ function plan() {
       files: ["libonnxruntime.so"],
       steps: [
         {
-          url: `${GH}/onnxruntime-linux-x64-${ORT}.tgz`,
-          kind: "tgz",
-          pick: { [`onnxruntime-linux-x64-${ORT}/lib/libonnxruntime.so.${ORT}`]: "libonnxruntime.so" },
+          // 官方 GitHub Release 已不再发布 1.30 的 tar.gz，改用 NuGet 上的同一份
+          // 原生库（`runtime_ort.rs` 的 CUDA 运行时也走 NuGet）。
+          url: `${NUGET}/microsoft.ml.onnxruntime/${ORT}/microsoft.ml.onnxruntime.${ORT}.nupkg`,
+          kind: "zip",
+          pick: { "runtimes/linux-x64/native/libonnxruntime.so": "libonnxruntime.so" },
         },
       ],
     };
@@ -80,11 +81,9 @@ function extract(archive, kind, into) {
   mkdirSync(into, { recursive: true });
   if (kind === "zip") {
     if (process.platform === "win32") {
-      execFileSync(
-        "powershell",
-        ["-NoProfile", "-Command", `Expand-Archive -Force -LiteralPath '${archive}' -DestinationPath '${into}'`],
-        { stdio: "inherit" },
-      );
+      // Windows 自带的 bsdtar 能解 zip；`Expand-Archive` 在部分 .NET / 长路径组合上
+      // 会抛 MethodCountCouldNotFindBest（GitHub windows runner 上必现），别用它。
+      execFileSync("tar", ["-xf", archive, "-C", into], { stdio: "inherit" });
     } else {
       execFileSync("unzip", ["-o", "-q", archive, "-d", into], { stdio: "inherit" });
     }
