@@ -60,7 +60,8 @@ const TEXT_TO_IMAGE: BuiltinWorkflow = {
   ],
   edges: () => [
     makeEdge("e1", "t1", "text", "m1", "prompt"),
-    makeEdge("e2", "m1", "image", "d1", "image"),
+    // 显示节点只有一个输入口 `in`（容纳单张 / 数组），不是按素材类型分端口。
+    makeEdge("e2", "m1", "image", "d1", "in"),
   ],
 };
 
@@ -78,7 +79,7 @@ const IMAGE_EDIT: BuiltinWorkflow = {
   edges: () => [
     makeEdge("e1", "i1", "image", "m1", "ref"),
     makeEdge("e2", "t1", "text", "m1", "prompt"),
-    makeEdge("e3", "m1", "image", "d1", "image"),
+    makeEdge("e3", "m1", "image", "d1", "in"),
   ],
 };
 
@@ -96,7 +97,7 @@ const IMAGE_TO_VIDEO: BuiltinWorkflow = {
   edges: () => [
     makeEdge("e1", "i1", "image", "m1", "init"),
     makeEdge("e2", "t1", "text", "m1", "prompt"),
-    makeEdge("e3", "m1", "video", "d1", "video"),
+    makeEdge("e3", "m1", "video", "d1", "in"),
   ],
 };
 
@@ -112,7 +113,7 @@ const TEXT_REVISE: BuiltinWorkflow = {
   ],
   edges: () => [
     makeEdge("e1", "t1", "text", "m1", "text"),
-    makeEdge("e2", "m1", "text", "d1", "text"),
+    makeEdge("e2", "m1", "text", "d1", "in"),
   ],
 };
 

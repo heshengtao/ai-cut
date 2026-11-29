@@ -8,6 +8,7 @@ import {
   isBuiltinWorkflowId,
 } from "@/core/board/library";
 import { BUILTIN_WORKFLOWS } from "@/core/board/builtin";
+import { portOf } from "@/core/board/registry";
 import type { WorkflowVersion } from "@/types/workflow";
 
 function version(patch: Partial<WorkflowVersion> & { rootId: string; version: number }): WorkflowVersion {
@@ -52,6 +53,27 @@ describe("工作流库", () => {
       const workflow = builtinWorkflow(group.rootId);
       expect(workflow?.nodes().length).toBe(group.latest.nodeCount);
       expect(workflow?.edges().length).toBe(group.latest.edgeCount);
+    }
+  });
+
+  /** 默认工作流必须能直接跑：每条连线都要落在真实存在的端口上。 */
+  it("默认工作流的连线都接在真实端口上", () => {
+    for (const workflow of BUILTIN_WORKFLOWS) {
+      const nodes = new Map(workflow.nodes().map((node) => [node.id, node]));
+      for (const edge of workflow.edges()) {
+        const source = nodes.get(edge.source);
+        const target = nodes.get(edge.target);
+        expect(source, `${workflow.id} 缺少源节点 ${edge.source}`).toBeTruthy();
+        expect(target, `${workflow.id} 缺少目标节点 ${edge.target}`).toBeTruthy();
+        expect(
+          portOf(source!, edge.sourcePort, "out"),
+          `${workflow.id} 的输出端口 ${edge.sourcePort} 不存在`,
+        ).toBeTruthy();
+        expect(
+          portOf(target!, edge.targetPort, "in"),
+          `${workflow.id} 的输入端口 ${edge.targetPort} 不存在`,
+        ).toBeTruthy();
+      }
     }
   });
 
