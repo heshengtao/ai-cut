@@ -74,7 +74,7 @@ COPY skills ./skills
 # （`runtime_ort.rs` 的 CUDA 运行时也走 NuGet）。nupkg 里就是归档目录结构。
 RUN set -eux; \
     case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
-        arm64|aarch64) ORT_ARCH=aarch64; WANT_EM=183 ;; \
+        arm64|aarch64) ORT_ARCH=arm64;   WANT_EM=183 ;; \
         *)             ORT_ARCH=x64;     WANT_EM=62  ;; \
     esac; \
     curl -fsSL --retry 3 -o /tmp/ort.nupkg \
